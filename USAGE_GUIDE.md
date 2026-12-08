@@ -15,6 +15,19 @@ Westchester also has a broader Surgical Series alongside the existing
 Surgical Series (Metal). The broader series includes the three corticosteroids
 selected for the clinic's preset.
 
+## Add Custom Allergens or Patient Products
+
+Enter a name and, optionally, a location in **Add Custom Allergen or Product**,
+then select **Add to Table**. Custom items appear alongside inventory selections;
+leave the series unselected to make a custom-only table. Names must be distinct
+from the clinic's inventory and other selected items.
+
+Items without a location appear after numbered locations. To remove a custom
+item, uncheck it in Available Allergens. Clear All removes custom items as well
+as inventory selections. Custom items and their readings remain selected when
+you change series, switch clinics and return, or save and reload the session.
+Custom items do not have automatically mapped handouts.
+
 ## How to Select Multiple Patch Sets
 
 ### On Windows/Linux:
@@ -50,7 +63,7 @@ When you select multiple patch test series:
 - **Mix and match**: You can manually check/uncheck allergens even after selecting series
 - **Check your selection**: Selected series will appear highlighted in the dropdown
 - **Save sessions**: Use "Save Session" to remember your multi-series selection for later
-- **Avoid losing readings**: Changing the selected series clears the current allergen selections and interpretations. Save first if you need to keep them.
+- **Avoid losing readings**: Changing the selected series clears inventory selections and interpretations, but keeps custom items and their readings. Save first if you need to keep inventory readings.
 
 ## Saving and Loading
 

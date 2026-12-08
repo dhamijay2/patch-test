@@ -95,6 +95,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     .map(([name]) => name);
 
                 const handoutsFor = name => {
+                    if (selectionState[name].custom) return [];
                     if (currentClinic === 'midtown') return allergenPdfMap[name] || [];
                     const allergen = westchesterInventory.find(item => item.name === name);
                     return allergen ? westchesterHandouts[allergen.code] || [] : [];
@@ -169,24 +170,29 @@ document.addEventListener('DOMContentLoaded', () => {
                 alert("No allergens selected!");
                 return;
             }
-            let rtf = '{\rtf1\ansi\deff0\n';
-            rtf += '{\b Site}\tab {\b Allergen Name}\tab {\b Location}';
-            if (showDay2Check.checked) rtf += '\tab {\b Day 2}';
-            if (showDay7Check.checked) rtf += '\tab {\b Day 7}';
-            rtf += '\par\n';
+            const escapeRtf = value => value.replace(/[\\{}]|[^\x20-\x7e]/g, char => {
+                if (/[\\{}]/.test(char)) return `\\${char}`;
+                const code = char.charCodeAt(0);
+                return `\\u${code > 32767 ? code - 65536 : code}?`;
+            });
+            let rtf = '{\\rtf1\\ansi\\deff0\n';
+            rtf += '{\\b Site}\\tab {\\b Allergen Name}\\tab {\\b Location}';
+            if (showDay2Check.checked) rtf += '\\tab {\\b Day 2}';
+            if (showDay7Check.checked) rtf += '\\tab {\\b Day 7}';
+            rtf += '\\par\n';
             let siteNum = 1;
             rows.forEach((tr, idx) => {
                 const cells = Array.from(tr.querySelectorAll('td'));
-                rtf += `${siteNum}\tab ${cells[1].textContent}\tab ${cells[2].textContent}`;
+                rtf += `${siteNum}\\tab ${escapeRtf(cells[1].textContent)}\\tab ${escapeRtf(cells[2].textContent)}`;
                 let cellIdx = 3;
                 if (showDay2Check.checked) {
-                    rtf += `\tab ${cells[cellIdx].querySelector('select').value}`;
+                    rtf += `\\tab ${escapeRtf(cells[cellIdx].querySelector('select').value)}`;
                     cellIdx++;
                 }
                 if (showDay7Check.checked) {
-                    rtf += `\tab ${cells[cellIdx].querySelector('select').value}`;
+                    rtf += `\\tab ${escapeRtf(cells[cellIdx].querySelector('select').value)}`;
                 }
-                rtf += '\par\n';
+                rtf += '\\par\n';
                 siteNum++;
             });
             rtf += '}';
@@ -232,6 +238,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const seriesSelect = document.getElementById('series-select');
     const searchInput = document.getElementById('search-input');
     const clearSearchBtn = document.getElementById('clear-search');
+    const customAllergenForm = document.getElementById('custom-allergen-form');
+    const customNameInput = document.getElementById('custom-name');
+    const customLocationInput = document.getElementById('custom-location');
     const allergenTbody = document.getElementById('allergen-tbody');
     const testTbody = document.getElementById('test-tbody');
     const testHeaderRow = document.getElementById('test-header-row');
@@ -249,12 +258,16 @@ document.addEventListener('DOMContentLoaded', () => {
             if (showDay2Check.checked) csv += ',Day 2';
             if (showDay7Check.checked) csv += ',Day 7';
             csv += '\n';
+            const csvField = (value, alwaysQuote = false) => {
+                const text = String(value);
+                return alwaysQuote || /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+            };
             let siteNum = 1;
             selectedList.forEach(allergen => {
-                let row = `${siteNum},"${allergen.name}",${allergen.location}`;
-                if (showDay2Check.checked) row += `,"${allergen.day2 || ''}"`;
-                if (showDay7Check.checked) row += `,"${allergen.day7 || ''}"`;
-                csv += row + '\n';
+                const fields = [siteNum, csvField(allergen.name, true), csvField(allergen.location)];
+                if (showDay2Check.checked) fields.push(csvField(allergen.day2 || '', true));
+                if (showDay7Check.checked) fields.push(csvField(allergen.day7 || '', true));
+                csv += fields.join(',') + '\n';
                 siteNum++;
             });
             const blob = new Blob([csv], { type: 'text/csv' });
@@ -280,7 +293,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const clinicStates = {};
     
     // Data structure for selections: { name: { day2: 'Normal', day7: 'Normal' } }
-    let selectionState = {}; 
+    let selectionState = Object.create(null);
 
     const INTERPRETATIONS = [
         "Normal",
@@ -319,7 +332,9 @@ document.addEventListener('DOMContentLoaded', () => {
             selectionState,
             showDay2: showDay2Check.checked,
             showDay7: showDay7Check.checked,
-            search: searchInput.value
+            search: searchInput.value,
+            customName: customNameInput.value,
+            customLocation: customLocationInput.value
         };
     }
 
@@ -329,19 +344,24 @@ document.addEventListener('DOMContentLoaded', () => {
         showDay7Check.checked = state.showDay7;
         searchInput.value = state.search;
         clearSearchBtn.style.display = state.search ? 'block' : 'none';
+        customNameInput.value = state.customName;
+        customLocationInput.value = state.customLocation;
         populateSeries(state.selectedSeries);
         renderAllergens();
         updateGeneratedTest();
     }
 
     function emptyClinicState() {
-        return { selectedSeries: [], selectionState: {}, showDay2: false, showDay7: false, search: '' };
+        return {
+            selectedSeries: [], selectionState: Object.create(null), showDay2: false, showDay7: false,
+            search: '', customName: '', customLocation: ''
+        };
     }
 
     // Helper to get all unique allergens across all series
-    function getAllAvailableAllergens() {
+    function getAllAvailableAllergens(clinic = currentClinic) {
         const uniqueAllergens = new Map();
-        Object.values(getClinicSeries()).forEach(series => {
+        Object.values(getClinicSeries(clinic)).forEach(series => {
             series.forEach(allergen => {
                 if (!uniqueAllergens.has(allergen.name)) {
                     uniqueAllergens.set(allergen.name, allergen);
@@ -349,6 +369,12 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         });
         return Array.from(uniqueAllergens.values());
+    }
+
+    function escapeHtml(value) {
+        return value.replace(/[&<>"']/g, char => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        })[char]);
     }
 
     // Initialize series select
@@ -378,6 +404,9 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             allergens = Array.from(allergenMap.values());
         }
+        Object.entries(selectionState).forEach(([name, state]) => {
+            if (state.custom) allergens.push({ name, location: state.location, custom: true });
+        });
         
         const searchTerm = searchInput.value.toLowerCase();
 
@@ -392,8 +421,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 tr.innerHTML = `
                     <td><input type="checkbox" ${isSelected ? 'checked' : ''}></td>
-                    <td>${allergen.name}</td>
-                    <td>${allergen.location}</td>
+                    <td>${escapeHtml(allergen.name)}${allergen.custom ? '<span class="custom-indicator">(Custom)</span>' : ''}</td>
+                    <td>${escapeHtml(allergen.location)}</td>
                 `;
 
                 tr.querySelector('input').addEventListener('change', (e) => {
@@ -403,6 +432,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     } else {
                         delete selectionState[allergen.name];
                         tr.classList.remove('selected');
+                        if (allergen.custom) renderAllergens();
                     }
                     updateGeneratedTest();
                 });
@@ -414,12 +444,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function getSortedSelections() {
         return Object.keys(selectionState).map(name => ({
-            name: name,
-            ...selectionState[name]
+            ...selectionState[name],
+            name: name
         })).sort((a, b) => {
-            const locA = parseInt(a.location) || 0;
-            const locB = parseInt(b.location) || 0;
-            if (locA !== locB) return locA - locB;
+            const blankA = !a.location.trim();
+            const blankB = !b.location.trim();
+            if (blankA !== blankB) return blankA ? 1 : -1;
+            const locA = parseInt(a.location, 10);
+            const locB = parseInt(b.location, 10);
+            if (Number.isNaN(locA) !== Number.isNaN(locB)) return Number.isNaN(locA) ? 1 : -1;
+            if (!Number.isNaN(locA) && locA !== locB) return locA - locB;
+            if (Number.isNaN(locA) && !blankA) {
+                const locationOrder = a.location.localeCompare(b.location);
+                if (locationOrder) return locationOrder;
+            }
             return a.name.localeCompare(b.name);
         });
     }
@@ -445,15 +483,15 @@ document.addEventListener('DOMContentLoaded', () => {
             
             let rowHtml = `
                 <td>${currentSite}</td>
-                <td>${allergen.name}</td>
-                <td>${allergen.location}</td>
+                <td>${escapeHtml(allergen.name)}</td>
+                <td>${escapeHtml(allergen.location)}</td>
             `;
 
             if (showDay2Check.checked) {
-                rowHtml += `<td>${createInterpretationSelect(allergen.name, 'day2')}</td>`;
+                rowHtml += `<td>${createInterpretationSelect('day2')}</td>`;
             }
             if (showDay7Check.checked) {
-                rowHtml += `<td>${createInterpretationSelect(allergen.name, 'day7')}</td>`;
+                rowHtml += `<td>${createInterpretationSelect('day7')}</td>`;
             }
 
             tr.innerHTML = rowHtml;
@@ -469,9 +507,9 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    function createInterpretationSelect(allergenName, day) {
+    function createInterpretationSelect(day) {
         let options = INTERPRETATIONS.map(opt => `<option value="${opt}">${opt}</option>`).join('');
-        return `<select class="interpretation-select" data-name="${allergenName}" data-day="${day}">${options}</select>`;
+        return `<select class="interpretation-select" data-day="${day}">${options}</select>`;
     }
 
     const copyTableBtn = document.getElementById('copy-table-btn');
@@ -505,9 +543,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const bgColor = (index % 2 === 0) ? "#ffffff" : "#f2f2f2";
             
             htmlTable += `<tr style="background-color: ${bgColor}; mso-line-height-rule: exactly;">`;
-            htmlTable += `<td style="border: 0.5pt solid #000; padding: 1px 2px; white-space: nowrap;">${cells[0].textContent}</td>`;
-            htmlTable += `<td style="border: 0.5pt solid #000; padding: 1px 2px;">${cells[1].textContent}</td>`;
-            htmlTable += `<td style="border: 0.5pt solid #000; padding: 1px 2px; white-space: nowrap;">${cells[2].textContent}</td>`;
+            htmlTable += `<td style="border: 0.5pt solid #000; padding: 1px 2px; white-space: nowrap;">${escapeHtml(cells[0].textContent)}</td>`;
+            htmlTable += `<td style="border: 0.5pt solid #000; padding: 1px 2px;">${escapeHtml(cells[1].textContent)}</td>`;
+            htmlTable += `<td style="border: 0.5pt solid #000; padding: 1px 2px; white-space: nowrap;">${escapeHtml(cells[2].textContent)}</td>`;
             
             if (d2Active) {
                 const val = cells[3].querySelector('select').value;
@@ -631,8 +669,10 @@ document.addEventListener('DOMContentLoaded', () => {
     seriesSelect.addEventListener('change', (e) => {
         const selectedSeries = Array.from(e.target.selectedOptions).map(opt => opt.value);
         
-        // Clear current selection
-        selectionState = {};
+        selectionState = Object.assign(
+            Object.create(null),
+            Object.fromEntries(Object.entries(selectionState).filter(([, state]) => state.custom))
+        );
         
         // If no series selected (empty or only "--View All / Custom--"), show all allergens
         if (selectedSeries.length === 0 || (selectedSeries.length === 1 && selectedSeries[0] === '')) {
@@ -675,6 +715,35 @@ document.addEventListener('DOMContentLoaded', () => {
         renderAllergens();
     });
 
+    customAllergenForm.addEventListener('submit', event => {
+        event.preventDefault();
+        const name = customNameInput.value.trim();
+        const location = customLocationInput.value.trim();
+        if (!name) {
+            alert('Enter a name for the custom allergen or product.');
+            customNameInput.focus();
+            return;
+        }
+        const normalizedName = name.toLowerCase();
+        const isDuplicate = getAllAvailableAllergens().some(allergen => allergen.name.toLowerCase() === normalizedName) ||
+            Object.keys(selectionState).some(selectedName => selectedName.toLowerCase() === normalizedName);
+        if (isDuplicate) {
+            alert('An allergen with that name already exists. Use a distinct name for this custom item.');
+            customNameInput.focus();
+            return;
+        }
+        selectionState[name] = { day2: 'Normal', day7: 'Normal', location, custom: true };
+        const searchTerm = searchInput.value.toLowerCase();
+        if (searchTerm && !name.toLowerCase().includes(searchTerm) && !location.toLowerCase().includes(searchTerm)) {
+            searchInput.value = '';
+            clearSearchBtn.style.display = 'none';
+        }
+        customAllergenForm.reset();
+        renderAllergens();
+        updateGeneratedTest();
+        customNameInput.focus();
+    });
+
     clearSearchBtn.addEventListener('click', () => {
         searchInput.value = '';
         clearSearchBtn.style.display = 'none';
@@ -683,7 +752,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     clearBtn.addEventListener('click', () => {
-        selectionState = {};
+        selectionState = Object.create(null);
         renderAllergens();
         updateGeneratedTest();
     });
@@ -748,8 +817,22 @@ document.addEventListener('DOMContentLoaded', () => {
             Object.entries(data.selectionState).some(([name, state]) =>
                 !name || !state || typeof state !== 'object' || Array.isArray(state) ||
                 typeof state.location !== 'string' ||
+                (state.custom !== undefined && typeof state.custom !== 'boolean') ||
                 !INTERPRETATIONS.includes(state.day2) || !INTERPRETATIONS.includes(state.day7))) {
             throw new Error('Invalid allergen selection or interpretation.');
+        }
+        const usedNames = new Set(getAllAvailableAllergens(clinic).map(allergen => allergen.name.toLowerCase()));
+        Object.entries(data.selectionState).forEach(([name, state]) => {
+            if (!state.custom) usedNames.add(name.toLowerCase());
+        });
+        for (const [name, state] of Object.entries(data.selectionState)) {
+            if (state.custom) {
+                const normalizedName = name.trim().toLowerCase();
+                if (!normalizedName || usedNames.has(normalizedName)) {
+                    throw new Error('A custom allergen has a duplicate or empty name.');
+                }
+                usedNames.add(normalizedName);
+            }
         }
         if (typeof data.showDay2 !== 'boolean' || typeof data.showDay7 !== 'boolean') {
             throw new Error('Invalid interpretation modes.');
@@ -759,10 +842,12 @@ document.addEventListener('DOMContentLoaded', () => {
             removedAdhesivesPlus: savedSeries.includes('Adhesives+'),
             state: {
                 selectedSeries: savedSeries.filter(name => name !== 'Adhesives+'),
-                selectionState: data.selectionState,
+                selectionState: Object.assign(Object.create(null), data.selectionState),
                 showDay2: data.showDay2,
                 showDay7: data.showDay7,
-                search: ''
+                search: '',
+                customName: '',
+                customLocation: ''
             }
         };
     }

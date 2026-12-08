@@ -122,6 +122,27 @@ select[multiple] option {
     gap: 10px;
 }
 
+.custom-allergen-section {
+    margin-bottom: 30px;
+}
+
+#custom-allergen-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 20px;
+}
+
+.custom-allergen-section p {
+    margin-bottom: 0;
+}
+
+.custom-indicator {
+    margin-left: 6px;
+    color: #555;
+    font-size: 0.85em;
+}
+
 .btn {
     padding: 10px 20px;
     border: none;
