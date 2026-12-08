@@ -11,6 +11,11 @@
         <header>
             <h1>Patch Test Generator</h1>
             <p>Select allergens to generate your patch test sites.</p>
+            <fieldset class="clinic-selection">
+                <legend>Clinic</legend>
+                <label><input type="radio" name="clinic" value="westchester" checked> Westchester</label>
+                <label><input type="radio" name="clinic" value="midtown"> Midtown</label>
+            </fieldset>
         </header>
 
         <main>
@@ -25,7 +30,7 @@
                 <div class="control-group search-container">
                     <label for="search-input">Search Allergens:</label>
                     <div class="search-wrapper">
-                        <input type="text" id="search-input" placeholder="Search by name or location...">
+                        <input type="text" id="search-input" placeholder="Search by name, code, or location...">
                         <button id="clear-search" class="clear-btn" title="Clear search">&times;</button>
                     </div>
                 </div>
@@ -74,6 +79,10 @@
                             <button id="export-rtf-btn" class="btn secondary small">Export as RTF</button>
                         </div>
                     </div>
+                    <p id="ammonium-warning" class="safety-warning" hidden>
+                        Ammonium persulfate is selected. Confirm your clinic's testing protocol; rare severe immediate reactions have been reported.
+                        <a href="https://dermnetnz.org/topics/allergy-to-ammonium-persulfate" target="_blank" rel="noopener noreferrer">DermNet reference</a>
+                    </p>
                     <div id="print-area">
                         <table id="test-table">
                             <thead>
@@ -94,6 +103,7 @@
         </main>
     </div>
     <script src="data.js"></script>
+    <script src="westchester-data.js"></script>
     <script src="script.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>

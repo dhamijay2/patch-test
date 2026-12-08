@@ -1,5 +1,20 @@
 # Multiple Patch Sets Selection - User Guide
 
+## Choose a Clinic
+
+The site opens in Westchester mode. Use the clinic selector at the top to switch
+to Midtown. Each clinic has its own inventory, locations, and premade series.
+Work in each clinic is kept separately while the page remains open, but is lost
+on reload unless you save a session.
+
+The Westchester 80 Series includes ammonium persulfate. The app displays a
+warning when it is selected; consult your clinic's testing protocol and the
+[DermNet reference](https://dermnetnz.org/topics/allergy-to-ammonium-persulfate).
+
+Westchester also has a broader Surgical Series alongside the existing
+Surgical Series (Metal). The broader series includes the three corticosteroids
+selected for the clinic's preset.
+
 ## How to Select Multiple Patch Sets
 
 ### On Windows/Linux:
@@ -23,8 +38,8 @@ When you select multiple patch test series:
 
 ## Example Workflow
 
-1. **Select multiple series**: Hold Ctrl and click on "80 Series", "60 Series", and "90 Series"
-2. **See combined allergens**: The allergen list now shows allergens from all three series
+1. **Select multiple series**: Hold Ctrl and click on "Cosmetics" and "Acrylates"
+2. **See combined allergens**: The allergen list now shows allergens from both series
 3. **Manually adjust if needed**: Uncheck any allergen you don't want to test
 4. **Generate patch test**: The patch test now includes allergens from all selected series
 5. **Collate handouts**: Click "Collate Handouts" to create a merged PDF with handouts for all positive allergens
@@ -35,6 +50,23 @@ When you select multiple patch test series:
 - **Mix and match**: You can manually check/uncheck allergens even after selecting series
 - **Check your selection**: Selected series will appear highlighted in the dropdown
 - **Save sessions**: Use "Save Session" to remember your multi-series selection for later
+- **Avoid losing readings**: Changing the selected series clears the current allergen selections and interpretations. Save first if you need to keep them.
+
+## Saving and Loading
+
+Save Session downloads the active clinic's selected series, individual
+selections, and Day 2/Day 7 readings. Load Session restores that clinic and its
+saved work without replacing the other clinic's in-page work. Older sessions
+load as Midtown; their previously selected series cannot be recovered if the
+old save file did not record them.
+
+The generated Site column numbers the selected allergens sequentially;
+Location shows the clinic's inventory location. The CSV export uses the same
+order and site numbers as the generated table.
+
+Collate Handouts reports positive allergens that have no mapped handout and
+asks before continuing with available PDFs. Handout mappings should be reviewed
+for clinical appropriateness.
 
 ## Visual Indication
 

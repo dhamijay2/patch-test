@@ -94,13 +94,23 @@ document.addEventListener('DOMContentLoaded', () => {
                     })
                     .map(([name]) => name);
 
-                // Collate PDFs
-                const pdfs = Array.from(new Set(positives.flatMap(name => allergenPdfMap[name] || [])));
+                const handoutsFor = name => {
+                    if (currentClinic === 'midtown') return allergenPdfMap[name] || [];
+                    const allergen = westchesterInventory.find(item => item.name === name);
+                    return allergen ? westchesterHandouts[allergen.code] || [] : [];
+                };
+                const missingHandouts = positives.filter(name => handoutsFor(name).length === 0);
+                const pdfs = Array.from(new Set(positives.flatMap(handoutsFor)));
 
                 if (pdfs.length === 0) {
-                    alert('No positive allergens with mapped handouts.');
+                    alert(missingHandouts.length
+                        ? `No mapped handouts for:\n${missingHandouts.join('\n')}`
+                        : 'No positive allergens with mapped handouts.');
                     return;
                 }
+                if (missingHandouts.length && !confirm(
+                    `No mapped handouts for:\n${missingHandouts.join('\n')}\n\nContinue with available handouts?`
+                )) return;
 
                 // Fetch and merge PDFs using PDF-lib (correct async usage)
                 (async () => {
@@ -230,10 +240,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const exportListBtn = document.getElementById('export-list');
         // Export selected allergens and interpretations as CSV
         exportListBtn.addEventListener('click', () => {
-            const selectedList = Object.keys(selectionState).map(name => ({
-                name: name,
-                ...selectionState[name]
-            }));
+            const selectedList = getSortedSelections();
             if (selectedList.length === 0) {
                 alert("No allergens selected!");
                 return;
@@ -268,7 +275,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const showDay7Check = document.getElementById('show-day7');
     const copyNarrativeBtn = document.getElementById('copy-narrative-btn');
 
-    let currentSeries = '';
+    const clinicInputs = document.querySelectorAll('input[name="clinic"]');
+    let currentClinic = 'westchester';
+    const clinicStates = {};
     
     // Data structure for selections: { name: { day2: 'Normal', day7: 'Normal' } }
     let selectionState = {}; 
@@ -281,10 +290,58 @@ document.addEventListener('DOMContentLoaded', () => {
         "Indeterminate/Questionable"
     ];
 
+    function getClinicSeries(clinic = currentClinic) {
+        return clinic === 'midtown' ? allergenData : westchesterAllergenData;
+    }
+
+    function getSelectedSeries() {
+        return Array.from(seriesSelect.selectedOptions)
+            .map(option => option.value)
+            .filter(Boolean);
+    }
+
+    function populateSeries(selectedSeries = []) {
+        seriesSelect.innerHTML = '<option value="">-- View All / Custom --</option>';
+        Object.keys(getClinicSeries())
+            .filter(name => name !== 'entire 80' && name !== 'AD Series')
+            .forEach(name => {
+                const option = document.createElement('option');
+                option.value = name;
+                option.textContent = name;
+                option.selected = selectedSeries.includes(name);
+                seriesSelect.appendChild(option);
+            });
+    }
+
+    function captureClinicState() {
+        return {
+            selectedSeries: getSelectedSeries(),
+            selectionState,
+            showDay2: showDay2Check.checked,
+            showDay7: showDay7Check.checked,
+            search: searchInput.value
+        };
+    }
+
+    function restoreClinicState(state) {
+        selectionState = state.selectionState;
+        showDay2Check.checked = state.showDay2;
+        showDay7Check.checked = state.showDay7;
+        searchInput.value = state.search;
+        clearSearchBtn.style.display = state.search ? 'block' : 'none';
+        populateSeries(state.selectedSeries);
+        renderAllergens();
+        updateGeneratedTest();
+    }
+
+    function emptyClinicState() {
+        return { selectedSeries: [], selectionState: {}, showDay2: false, showDay7: false, search: '' };
+    }
+
     // Helper to get all unique allergens across all series
     function getAllAvailableAllergens() {
         const uniqueAllergens = new Map();
-        Object.values(allergenData).forEach(series => {
+        Object.values(getClinicSeries()).forEach(series => {
             series.forEach(allergen => {
                 if (!uniqueAllergens.has(allergen.name)) {
                     uniqueAllergens.set(allergen.name, allergen);
@@ -296,21 +353,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Initialize series select
     function init() {
-        // Filter out unwanted internal keys or series
-        const seriesNames = Object.keys(allergenData).filter(name => 
-            name !== 'entire 80' && name !== 'AD Series'
-        );
-        
-        seriesNames.forEach(name => {
-            const option = document.createElement('option');
-            option.value = name;
-            option.textContent = name;
-            seriesSelect.appendChild(option);
-        });
-
-        currentSeries = ''; 
-        renderAllergens();
-        updateGeneratedTest();
+        restoreClinicState(emptyClinicState());
     }
 
     function renderAllergens() {
@@ -327,8 +370,8 @@ document.addEventListener('DOMContentLoaded', () => {
             // Combine allergens from all selected series
             const allergenMap = new Map();
             selectedSeries.forEach(series => {
-                if (series !== '' && allergenData[series]) {
-                    allergenData[series].forEach(allergen => {
+                if (series !== '' && getClinicSeries()[series]) {
+                    getClinicSeries()[series].forEach(allergen => {
                         allergenMap.set(allergen.name, allergen);
                     });
                 }
@@ -339,11 +382,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const searchTerm = searchInput.value.toLowerCase();
 
         allergens.forEach(allergen => {
-            if (allergen.name.toLowerCase().includes(searchTerm) || 
-                allergen.location.toLowerCase().includes(searchTerm)) {
+            if (allergen.name.toLowerCase().includes(searchTerm) ||
+                allergen.location.toLowerCase().includes(searchTerm) ||
+                (allergen.code && allergen.code.toLowerCase().includes(searchTerm))) {
                 
                 const tr = document.createElement('tr');
-                const isSelected = selectionState.hasOwnProperty(allergen.name);
+                const isSelected = Object.prototype.hasOwnProperty.call(selectionState, allergen.name);
                 if (isSelected) tr.classList.add('selected');
 
                 tr.innerHTML = `
@@ -368,7 +412,23 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    function getSortedSelections() {
+        return Object.keys(selectionState).map(name => ({
+            name: name,
+            ...selectionState[name]
+        })).sort((a, b) => {
+            const locA = parseInt(a.location) || 0;
+            const locB = parseInt(b.location) || 0;
+            if (locA !== locB) return locA - locB;
+            return a.name.localeCompare(b.name);
+        });
+    }
+
     function updateGeneratedTest() {
+        document.getElementById('ammonium-warning').hidden =
+            currentClinic !== 'westchester' ||
+            !Object.prototype.hasOwnProperty.call(selectionState, 'Ammonium persulfate');
+
         // Update Headers
         testHeaderRow.innerHTML = '<th>Site</th><th>Allergen Name</th><th>Location</th>';
         if (showDay2Check.checked) testHeaderRow.innerHTML += '<th>Day 2</th>';
@@ -376,18 +436,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         testTbody.innerHTML = '';
         
-        const selectedList = Object.keys(selectionState).map(name => ({
-            name: name,
-            ...selectionState[name]
-        }));
-
-        // Sort by Location # numerically
-        selectedList.sort((a, b) => {
-            const locA = parseInt(a.location) || 0;
-            const locB = parseInt(b.location) || 0;
-            if (locA !== locB) return locA - locB;
-            return a.name.localeCompare(b.name);
-        });
+        const selectedList = getSortedSelections();
 
         let siteNum = 1;
         selectedList.forEach(allergen => {
@@ -595,15 +644,15 @@ document.addEventListener('DOMContentLoaded', () => {
         // Combine allergens from all selected series
         const allergenSet = new Map();
         selectedSeries.forEach(series => {
-            if (series !== '' && allergenData[series]) {
+            if (series !== '' && getClinicSeries()[series]) {
                 if (series === '80 Series') {
-                    allergenData[series].forEach(a => {
+                    getClinicSeries()[series].forEach(a => {
                         if (a.name.toLowerCase() !== 'titanium') {
                             allergenSet.set(a.name, a);
                         }
                     });
                 } else {
-                    allergenData[series].forEach(a => {
+                    getClinicSeries()[series].forEach(a => {
                         if (a.selected) {
                             allergenSet.set(a.name, a);
                         }
@@ -643,9 +692,20 @@ document.addEventListener('DOMContentLoaded', () => {
         window.print();
     });
 
+    clinicInputs.forEach(input => {
+        input.addEventListener('change', () => {
+            if (!input.checked || input.value === currentClinic) return;
+            clinicStates[currentClinic] = captureClinicState();
+            currentClinic = input.value;
+            restoreClinicState(clinicStates[currentClinic] || emptyClinicState());
+        });
+    });
+
     saveSessionBtn.addEventListener('click', () => {
         const sessionData = {
-            currentSeries: currentSeries,
+            version: 2,
+            clinic: currentClinic,
+            selectedSeries: getSelectedSeries(),
             selectionState: selectionState,
             showDay2: showDay2Check.checked,
             showDay7: showDay7Check.checked
@@ -668,6 +728,44 @@ document.addEventListener('DOMContentLoaded', () => {
         loadInput.click();
     });
 
+    function readSession(data) {
+        if (!data || typeof data !== 'object' || Array.isArray(data)) {
+            throw new Error('Invalid session format.');
+        }
+        const legacy = data.version === undefined;
+        if (!legacy && data.version !== 2) throw new Error('Unsupported session version.');
+        const clinic = legacy ? 'midtown' : data.clinic;
+        if (clinic !== 'midtown' && clinic !== 'westchester') throw new Error('Invalid clinic.');
+        const selectedSeries = legacy
+            ? (typeof data.currentSeries === 'string' && data.currentSeries ? [data.currentSeries] : [])
+            : data.selectedSeries;
+        if (!Array.isArray(selectedSeries) || selectedSeries.some(name =>
+            typeof name !== 'string' || name === 'entire 80' || name === 'AD Series' ||
+            !Object.prototype.hasOwnProperty.call(getClinicSeries(clinic), name))) {
+            throw new Error('Invalid series selection.');
+        }
+        if (!data.selectionState || typeof data.selectionState !== 'object' || Array.isArray(data.selectionState) ||
+            Object.entries(data.selectionState).some(([name, state]) =>
+                !name || !state || typeof state !== 'object' || Array.isArray(state) ||
+                typeof state.location !== 'string' ||
+                !INTERPRETATIONS.includes(state.day2) || !INTERPRETATIONS.includes(state.day7))) {
+            throw new Error('Invalid allergen selection or interpretation.');
+        }
+        if (typeof data.showDay2 !== 'boolean' || typeof data.showDay7 !== 'boolean') {
+            throw new Error('Invalid interpretation modes.');
+        }
+        return {
+            clinic,
+            state: {
+                selectedSeries,
+                selectionState: data.selectionState,
+                showDay2: data.showDay2,
+                showDay7: data.showDay7,
+                search: ''
+            }
+        };
+    }
+
     loadInput.addEventListener('change', (e) => {
         const file = e.target.files[0];
         if (!file) return;
@@ -675,27 +773,23 @@ document.addEventListener('DOMContentLoaded', () => {
         const reader = new FileReader();
         reader.onload = (event) => {
             try {
-                const data = JSON.parse(event.target.result);
-                
-                // Restore state
-                currentSeries = data.currentSeries || '';
-                selectionState = data.selectionState || {};
-                showDay2Check.checked = !!data.showDay2;
-                showDay7Check.checked = !!data.showDay7;
-                
-                // Update UI elements to reflect state
-                seriesSelect.value = currentSeries;
-                
-                renderAllergens();
-                updateGeneratedTest();
-                
-                // Reset input for next time
-                loadInput.value = '';
+                const { clinic, state } = readSession(JSON.parse(event.target.result));
+                if (clinic !== currentClinic) clinicStates[currentClinic] = captureClinicState();
+                currentClinic = clinic;
+                document.querySelector(`input[name="clinic"][value="${clinic}"]`).checked = true;
+                clinicStates[clinic] = state;
+                restoreClinicState(state);
                 alert("Session loaded successfully!");
             } catch (err) {
                 console.error("Error loading session:", err);
-                alert("Failed to load session. Please ensure the file is a valid JSON exported from this app.");
+                alert(`Failed to load session: ${err.message}`);
+            } finally {
+                loadInput.value = '';
             }
+        };
+        reader.onerror = () => {
+            alert('Failed to read the session file.');
+            loadInput.value = '';
         };
         reader.readAsText(file);
     });
