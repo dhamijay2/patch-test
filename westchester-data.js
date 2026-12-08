@@ -83,7 +83,6 @@ const westchesterInventory = [
 
 const westchesterPanelCodes = {
   'Cosmetics': ['D-022', 'B-015B', 'B-001', 'B-008B', 'B-010B', 'C-010B', 'C-014', 'C-019', 'C-018', 'D-065', 'D-044C', 'D-047B', 'E-005', 'MX-07', 'MX-25', 'H-032B', 'H-031B', 'I-001A', 'I-008C', 'W-001', 'D-049E', 'C-009B', 'M-035B', 'O-005', 'MX-03A', 'P-022', 'P-019B', 'C-007B', 'MX-18', 'T-036', 'Y-001', 'A-004', 'S-004', 'C-005', 'S-005', 'P-021', 'T-035B', 'D-053', 'L-004', 'S-011', 'H-023C', 'B-003B', 'B-027', 'L-003', 'MX-29A', 'C-020', 'F-002B', 'S-001', 'A-029', 'P-006', 'D-002', 'A-011', 'T-010', 'H-010'],
-  'Adhesives+': ['D-022', 'H-010', 'M-003B', 'B-001', 'B-008B', 'B-010B', 'MX-06', 'C-014', 'C-020', 'E-004', 'H-031B', 'I-008C', 'M-013', 'MX-24', 'MX-01', 'E-002', 'B-024'],
   'Adhesives': ['C-020', 'C-014', 'B-001', 'E-004', 'M-013', 'B-010B', 'H-010', 'B-008B', 'H-031B', 'E-002', 'B-024', 'MX-06', 'D-022', 'MX-01', 'MX-24', 'H-032B', 'MX-07', 'MX-25', 'C-009B', 'S-011', 'B-027', 'W-001', 'A-004', 'P-019B'],
   'Acrylates': ['H-010', 'E-004', 'M-013'],
   'Rubber Series': ['M-003B', 'P-006', 'MX-06', 'MX-01', 'MX-05B', 'D-022', 'MX-24', 'I-004', 'MX-04'],
@@ -98,7 +97,7 @@ for (const [panel, codes] of Object.entries(westchesterPanelCodes)) {
       codes.some(code => !westchesterInventory.some(allergen => allergen.code === code))) {
     throw new Error(`Invalid Westchester panel codes: ${panel}`);
   }
-  const showAll = ['Cosmetics', 'Adhesives+', 'Surgical Series', 'Surgical Series (Metal)'].includes(panel);
+  const showAll = ['Cosmetics', 'Surgical Series', 'Surgical Series (Metal)'].includes(panel);
   westchesterAllergenData[panel] = westchesterInventory
     .filter(allergen => showAll || selectedCodes.has(allergen.code))
     .map(allergen => ({ ...allergen, selected: selectedCodes.has(allergen.code) }));

@@ -59,6 +59,8 @@ selections, and Day 2/Day 7 readings. Load Session restores that clinic and its
 saved work without replacing the other clinic's in-page work. Older sessions
 load as Midtown; their previously selected series cannot be recovered if the
 old save file did not record them.
+If a saved session used the retired Adhesives+ series, its allergens and
+readings are preserved, but that series is removed from the selection.
 
 The generated Site column numbers the selected allergens sequentially;
 Location shows the clinic's inventory location. The CSV export uses the same

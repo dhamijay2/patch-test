@@ -303,7 +303,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function populateSeries(selectedSeries = []) {
         seriesSelect.innerHTML = '<option value="">-- View All / Custom --</option>';
         Object.keys(getClinicSeries())
-            .filter(name => name !== 'entire 80' && name !== 'AD Series')
+            .filter(name => name !== 'entire 80' && name !== 'AD Series' && name !== 'Adhesives+')
             .forEach(name => {
                 const option = document.createElement('option');
                 option.value = name;
@@ -736,12 +736,12 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!legacy && data.version !== 2) throw new Error('Unsupported session version.');
         const clinic = legacy ? 'midtown' : data.clinic;
         if (clinic !== 'midtown' && clinic !== 'westchester') throw new Error('Invalid clinic.');
-        const selectedSeries = legacy
+        const savedSeries = legacy
             ? (typeof data.currentSeries === 'string' && data.currentSeries ? [data.currentSeries] : [])
             : data.selectedSeries;
-        if (!Array.isArray(selectedSeries) || selectedSeries.some(name =>
+        if (!Array.isArray(savedSeries) || savedSeries.some(name =>
             typeof name !== 'string' || name === 'entire 80' || name === 'AD Series' ||
-            !Object.prototype.hasOwnProperty.call(getClinicSeries(clinic), name))) {
+            (name !== 'Adhesives+' && !Object.prototype.hasOwnProperty.call(getClinicSeries(clinic), name)))) {
             throw new Error('Invalid series selection.');
         }
         if (!data.selectionState || typeof data.selectionState !== 'object' || Array.isArray(data.selectionState) ||
@@ -756,8 +756,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         return {
             clinic,
+            removedAdhesivesPlus: savedSeries.includes('Adhesives+'),
             state: {
-                selectedSeries,
+                selectedSeries: savedSeries.filter(name => name !== 'Adhesives+'),
                 selectionState: data.selectionState,
                 showDay2: data.showDay2,
                 showDay7: data.showDay7,
@@ -773,13 +774,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const reader = new FileReader();
         reader.onload = (event) => {
             try {
-                const { clinic, state } = readSession(JSON.parse(event.target.result));
+                const { clinic, state, removedAdhesivesPlus } = readSession(JSON.parse(event.target.result));
                 if (clinic !== currentClinic) clinicStates[currentClinic] = captureClinicState();
                 currentClinic = clinic;
                 document.querySelector(`input[name="clinic"][value="${clinic}"]`).checked = true;
                 clinicStates[clinic] = state;
                 restoreClinicState(state);
-                alert("Session loaded successfully!");
+                alert(removedAdhesivesPlus
+                    ? "Session loaded. Adhesives+ is no longer available; saved allergens and readings were preserved."
+                    : "Session loaded successfully!");
             } catch (err) {
                 console.error("Error loading session:", err);
                 alert(`Failed to load session: ${err.message}`);
